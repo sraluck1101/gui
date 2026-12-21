@@ -39,9 +39,11 @@ let pageFocus=true,lastPoll=0,screen='',timer,holdOff=null;
 function toast(text){$('toast').textContent=text;$('toast').classList.add('on');clearTimeout(timer);timer=setTimeout(()=>$('toast').classList.remove('on'),4000)}
 function close(force=false){
  if(S.busy&&!force)return;
+ stopFilm();
  holdOff?.();holdOff=null;screen='';dialog.close();dialog.replaceChildren();render();
 }
 function modal(id,body,style=''){
+ stopFilm();
  holdOff?.();holdOff=null;screen=id;
  dialog.className=style;
  dialog.innerHTML=`<button class="round x" data-go="close" aria-label="Fechar">${ico('close')}</button>${body}`;
@@ -232,7 +234,15 @@ async function myTurn(){
  finally{S.busy=false}
 }
 function reveal(target){
- modal('peek',`<div class="kicker">Resultado secreto</div>
+ if(screen==='spin'&&film){
+   screen='peek';dialog.querySelector('.filmIntro').remove();
+   dialog.classList.replace('playing','finished');dialog.querySelector('.x').hidden=false;
+   $('ending').innerHTML=`<div class="mark">Amigolate</div><h2 id="title" aria-live="polite"><em>Seu segredo está aqui</em></h2>
+     <button id="peek" class="gold">${ico('eye')}Segure para revelar</button>
+     ${btn('close','Voltar à caixa','text')}`;
+   $('ending').hidden=false;
+   dialog.querySelector('.x').focus({preventScroll:true});
+ }else modal('peek',`<div class="kicker">Resultado secreto</div>
  <div class="medal">${praline(1)}</div>
  <h2 id="title">Seu <em>amigolate</em></h2>
  <p>O nome só aparece enquanto você segura o botão.</p>
@@ -240,8 +250,11 @@ function reveal(target){
  ${btn('close','Voltar à caixa','text')}`,'result');
  const b=$('peek'),title=$('title'),normal=title.innerHTML,label=b.innerHTML;
  let timeout;
- const hide=()=>{clearTimeout(timeout);b.classList.remove('held');title.innerHTML=normal;b.innerHTML=label};
- const show=()=>{b.classList.add('held');title.textContent=target;b.innerHTML=ico('lock')+'Solte para esconder';clearTimeout(timeout);timeout=setTimeout(hide,5500)};
+ const hide=()=>{clearTimeout(timeout);b.classList.remove('held');title.style.removeProperty('font-size');title.style.removeProperty('height');title.innerHTML=normal;b.innerHTML=label};
+ const show=()=>{const h=title.offsetHeight;b.classList.add('held');title.textContent=target;
+   if(film){title.style.height=h+'px';let size=parseFloat(getComputedStyle(title).fontSize);
+     while(size>12&&(title.scrollHeight>h+2||title.scrollWidth>title.clientWidth+2)){size--;title.style.fontSize=size+'px'}
+   }b.innerHTML=ico('lock')+'Solte para esconder';clearTimeout(timeout);timeout=setTimeout(hide,5500)};
  b.onpointerdown=e=>{if(e.button!==0||!e.isPrimary)return;e.preventDefault();b.setPointerCapture?.(e.pointerId);show()};
  b.oncontextmenu=e=>e.preventDefault();
  b.onpointerup=b.onpointercancel=b.onlostpointercapture=b.onblur=hide;
@@ -265,99 +278,90 @@ function tone(freq,length,volume,type='sine',delay=0,end=freq){
  amp.gain.setValueAtTime(.0001,t);amp.gain.exponentialRampToValueAtTime(volume,t+Math.min(.018,length/7));amp.gain.exponentialRampToValueAtTime(.0001,t+length);
  osc.connect(amp);amp.connect(audio.destination);osc.start(t);osc.stop(t+length+.02);
 }
-function wheel(){
- modal('spin',`<button class="round sound" data-go="sound" aria-label="Som"></button>
- <div class="stage">
- <div class="eyebrow"><span class="flourish"></span>Giro único<span class="flourish"></span></div>
- <h2 id="title">A roleta de <em>${esc(mine().name)}</em></h2>
- <div class="frame">
- <div class="orbit"><canvas id="wheel" width="1400" height="1400" aria-label="Roleta com os outros participantes"></canvas></div>
- <div class="pin"><svg id="pointer" viewBox="0 0 54 70"><defs><linearGradient id="pg"><stop stop-color="#996230"/><stop offset=".3" stop-color="#fff4bc"/><stop offset=".68" stop-color="#dc9644"/><stop offset="1" stop-color="#784219"/></linearGradient></defs><path d="M27 2 50 23 27 67 4 23Z" fill="url(#pg)" stroke="#ffe8a2" stroke-width="2"/><path d="M27 8 43 23 27 52 11 23Z" fill="#8e1930" stroke="#480716"/><path fill="#ee6670" d="M12 23 27 9v14z"/><path fill="#510719" d="M27 23h15L27 51z"/></svg></div>
- <div class="hub"><span>${praline(7)}</span></div>
- <div class="iris">${ico('lock')}</div>
- </div>
- <div class="spinAction">${btn('begin','Girar agora','gold','spin')}<p id="cue">A roleta se esconde antes de parar.</p><label class="motion"><input id="motion" type="checkbox" ${fullMotion?'checked':''}>Animação completa</label></div>
- </div>`,'cinema');
- dialog.classList.toggle('full',fullMotion);
- $('motion').onchange=()=>{fullMotion=$('motion').checked;dialog.classList.toggle('full',fullMotion)};
- soundIcons();paintWheel();
+let film=null;
+function stopFilm(){
+ const f=film;if(!f)return;
+ film=null;cancelAnimationFrame(f.raf);f.resize.disconnect();
+ f.music.pause();f.finish?.();f.scene.dispose();
 }
-function paintWheel(){
- const cvs=$('wheel'),x=cvs.getContext('2d'),r=cvs.width/2;
- const others=list().filter(p=>p.key!==mine().key);
- const count=Math.max(8,Math.min(20,others.length));
- const n=others.length<count?Math.ceil(count/Math.max(1,others.length))*others.length:count;
- const step=tau/n;
- x.translate(r,r);
- function circle(radius,col,line=0){
-   x.beginPath();x.arc(0,0,radius,0,tau);
-   if(line){x.strokeStyle=col;x.lineWidth=line;x.stroke()}else{x.fillStyle=col;x.fill()}
+function wheel(){
+ const title=esc(mine().name);
+ modal('spin',`<canvas id="wheel" aria-label="Roleta de chocolate com os nomes dos participantes"></canvas>
+ <button class="round sound" data-go="sound" aria-label="Som"></button>
+ <div class="filmIntro">
+ <div class="filmHeadline"><div class="mark">Amigolate</div>
+ <h2 id="title">Sua vez, <em>${title}</em></h2></div>
+ <div class="filmButtons">${btn('begin','Girar a roleta','gold','spin')}
+ <div class="choice"><span>Giro único</span><label><input id="motion" type="checkbox" ${fullMotion?'checked':''}>Com animação</label></div></div>
+ </div><div id="ending" hidden></div>`,'cinema');
+ const canvas=$('wheel'),names=list().filter(p=>p.key!==S.me.key).map(p=>p.name);
+ const scene=cenaAmigolate(canvas,names);
+ const music=new Audio('score.m4a');music.preload='auto';music.volume=.87;
+ const f=film={scene,canvas,music,mode:'ready',time:0,base:performance.now(),raf:0,last:0,x:0,y:0,scale:1};
+ function paint(now,force=false){
+   if(film!==f)return;
+   if(f.mode==='movie'){
+     f.time=Math.max(0,(now-f.base)/1000);
+     if(f.time>=9.60){f.time=9.60;f.mode='outro';f.finish?.()}
+   }
+   const once=f.mode!=='movie'&&(!fullMotion||reduce.matches);
+   if(force||!f.last||now-f.last>=(f.mode==='movie'?0:once?Infinity:39)){
+     const cw=canvas.clientWidth,ch=canvas.clientHeight;
+     const ratio=Math.min(devicePixelRatio||1,Math.sqrt(1480000/Math.max(1,cw*ch)),2)*f.scale;
+     const w=Math.max(1,Math.round(cw*ratio)),h=Math.max(1,Math.round(ch*ratio));
+     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+     const idle=f.mode==='ready',clock=idle?(once?0:(now-f.base)/1000):once?10.5:Math.max(9.6*(f.mode==='outro'),(now-f.base)/1000);
+     if(!force&&f.last&&f.mode==='movie'){
+       if(now-f.last>70)f.slow=(f.slow||0)+1;
+       else f.slow=0;
+       if(f.slow>=3&&f.scale>.65){f.scale=.62;f.slow=0}
+     }
+     f.last=now;
+     scene.frame(f.mode==='outro'?clock:f.time,clock,idle?'ready':'movie',f.x,f.y);
+   }
+   if(!once&&film===f)f.raf=requestAnimationFrame(t=>paint(t));
  }
- const metal=x.createLinearGradient(-r,-r,r,r);
- ['#63350e','#f1ac4f','#ffebae','#bc6929','#ffdb81','#fff6c7','#c38337','#ffe4a2','#64320d'].forEach((c,i)=>metal.addColorStop(i/8,c));
- circle(698,metal);circle(687,'#63361d');circle(682,metal);circle(674,'#441415');circle(665,'#270709');circle(632,metal);
- const colors=[['#3d0d0e','#a2333a','#69101f'],['#170605','#4d1c12','#2a0d09'],['#812e23','#de945d','#ac5a32'],['#30070e','#781627','#4d0918']];
- x.save();x.rotate(-Math.PI/2-step/2);
- for(let i=0;i<n;i++){
-   const ci=i===n-1&&n%4===1?1:i%4;
-   const g=x.createRadialGradient(0,0,152,0,0,630);
-   colors[ci].forEach((c,j)=>g.addColorStop(j/2,c));
-   x.beginPath();x.moveTo(0,0);x.arc(0,0,620,0,step);x.closePath();
-   x.fillStyle=g;x.fill();x.strokeStyle='#e2ad66';x.lineWidth=3;x.stroke();
-   x.save();x.rotate(step/2);
-   x.fillStyle='#ffdaa0';x.beginPath();x.moveTo(550,0);x.lineTo(566,6);x.lineTo(585,0);x.lineTo(566,-6);x.closePath();x.fill();
-   const name=others[i%others.length]?.name||'';
-   const txt=others.length>20?'✦':name.length>13?name.slice(0,12)+'…':name;
-   x.fillStyle='#fff0d6';x.textAlign='center';x.textBaseline='middle';
-   x.font='500 '+Math.min(57,Math.floor(step*165))+'px Georgia, serif';
-   x.shadowColor='#2c0307';x.shadowBlur=5;x.fillText(txt,384,0,296);
-   x.restore();x.rotate(step);
- }
- x.restore();circle(608,'#ffdb873d',2);circle(198,metal);circle(190,'#4c1411');
- for(let i=0;i<60;i++){
-   x.rotate(tau/60);x.save();x.translate(654,0);
-   x.shadowColor=i%2?'#ff9900':'#ffce7c';x.shadowBlur=14;circle(i%2?6:9,i%2?'#eeac54':'#ffebae');x.restore();
- }
+ f.refresh=()=>{if(film!==f)return;cancelAnimationFrame(f.raf);paint(performance.now(),true)};
+ f.resize=new ResizeObserver(f.refresh);f.resize.observe(canvas);
+ canvas.onpointermove=e=>{if(e.pointerType!=='mouse'||reduce.matches)return;f.x=e.clientX/innerWidth-.5;f.y=e.clientY/innerHeight-.5};
+ canvas.onpointerleave=()=>{f.x=f.y=0};
+ $('motion').onchange=()=>{fullMotion=$('motion').checked;f.refresh()};
+ soundIcons();scene.ready.then(f.refresh);
 }
 async function spin(){
- const id=round(),me=S.me;
- if(screen!=='spin'||!me||S.busy||mine()?.opened)return;
+ const id=round(),me=S.me,f=film;
+ if(screen!=='spin'||!me||S.busy||mine()?.opened||!f)return;
  S.busy=true;unlock();
- const c=$('wheel'),stage=dialog.querySelector('.stage'),b=dialog.querySelector('[data-go=begin]'),pin=$('pointer');
+ const b=dialog.querySelector('[data-go=begin]');
  b.disabled=true;$('motion').disabled=true;b.textContent='Confirmando…';dialog.querySelector('.x').hidden=true;
+ if(fullMotion){
+   f.music.muted=true;
+   f.music.play().catch(()=>{});
+ }
  try{
    const receipt=await api('opened',{key:me.key,token:S.token,drawId:id});
-   if(receipt.drawId!==round()||!receipt.ok||!receipt.sealed||S.me!==me||screen!=='spin')throw Error('stale_draw');
+   if(receipt.drawId!==round()||!receipt.ok||!receipt.sealed||S.me!==me||screen!=='spin'||film!==f)throw Error('stale_draw');
    ++lastPoll;mine().opened=true;render();
    const secret=await decodeSecret(receipt.sealed);
-   if(id!==round()||screen!=='spin')return;
-   b.textContent='Girando…';$('cue').textContent='Seu giro foi registrado.';
-   stage.classList.add('rolling');
-   const start=performance.now(),duration=fullMotion?5850:550;
-   let tick=-1,last=0;
-   if(fullMotion){tone(73,2.8,.11,'sine',0,146);tone(110,3.8,.065,'sine',.2,220)}
-   await new Promise(done=>{
-    function frame(now){
-      if(!c.isConnected)return done();
-      const p=Math.max(0,Math.min(1,(now-start)/duration));
-      // A animação nunca usa o nome sorteado ou sua posição na roda.
-      const t=1-Math.pow(1-p,3)*(1+3*p);
-      c.style.transform='rotate('+(!fullMotion?0:-(t*2620+8))+'deg)';
-      const idx=Math.floor(t*90);
-      if(idx!==tick&&now-last>64&&p<.9&&fullMotion){
-        tick=idx;last=now;tone(820+135*p,.048,.045,'triangle',0,420);
-        pin.animate([{transform:'rotate(0deg)'},{transform:'rotate(12deg)'},{transform:'rotate(0deg)'}],{duration:76});
-      }
-      if(p>.66&&!stage.classList.contains('veiled')){stage.classList.add('veiled');b.textContent='Segredo guardado';$('cue').textContent='Prepare-se para espiar.'}
-      if(p<1)requestAnimationFrame(frame);else done();
-    }
-    requestAnimationFrame(frame);
-   });
-   if(round()!==id||screen!=='spin'||S.me!==me)return;
+   if(id!==round()||screen!=='spin'||film!==f)return;
+   await f.scene.ready;
+   if(film!==f)return;
+   dialog.classList.add('playing');
+   dialog.querySelector('.filmIntro').inert=true;
+   b.textContent='Girando…';
+   if(fullMotion){
+     f.music.currentTime=0;f.music.muted=!S.sound;
+     f.music.play().catch(()=>{});
+     await new Promise(done=>{
+       f.finish=done;f.mode='movie';f.base=performance.now();f.refresh();
+     });
+   }else{
+     f.mode='outro';f.refresh();tone(587,.75,.04);
+   }
+   if(round()!==id||screen!=='spin'||S.me!==me||film!==f)return;
    await poll();
-   if(round()!==id||screen!=='spin'||S.me!==me)return;
+   if(round()!==id||screen!=='spin'||S.me!==me||film!==f)return;
    if(S.off)throw Error('offline');
-   [392,493.88,587.33,783.99].forEach((f,i)=>tone(f,1.4,.06,'sine',.105*i));
    reveal(secret);
  }catch(e){
    close(true);await poll();
@@ -369,7 +373,7 @@ document.addEventListener('click',e=>{
  const b=e.target.closest('button[data-go]');if(!b||b.disabled)return;
  const go=b.dataset.go;
  if(go==='sound'){
-   S.sound=!S.sound;soundIcons();
+   S.sound=!S.sound;soundIcons();if(film&&film.mode!=='ready')film.music.muted=!S.sound;
    if(S.sound){unlock();tone(784,.2,.045)}else audio?.suspend().catch(()=>{});
    return;
  }

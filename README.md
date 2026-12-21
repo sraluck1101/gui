@@ -1,4 +1,4 @@
-# Amigolate · 2.0
+# Amigolate · 2.1
 
 Sorteio de amigo secreto com caixa de bombons, giro individual e resultado privado. A troca está marcada para 30/12 e o presente é de R$ 50.
 
@@ -15,6 +15,10 @@ Sorteio de amigo secreto com caixa de bombons, giro individual e resultado priva
 - Upstash Redis usa `KV_REST_API_URL` e `KV_REST_API_TOKEN` ou as variáveis equivalentes `UPSTASH_REDIS_REST_*`. A conexão precisa permitir EVAL.
 - A instalação preserva as chaves `amg:cfg`, `amg:players` e `amg:sealed` e o formato de login da versão 1. A primeira mudança adiciona uma revisão à configuração. Não limpe o banco. Evite manter duas versões gravando na mesma base.
 - A memória é usada somente em desenvolvimento local. Em produção é necessário um banco persistente.
+
+## Roleta em 3D
+
+O navegador desenha a roleta localmente. Mantenha na pasta `public` os arquivos da cena e da trilha. Em aparelhos com movimento reduzido, marque “Com animação” para ver a sequência completa.
 
 ## Uso
 
