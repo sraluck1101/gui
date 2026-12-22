@@ -18,7 +18,7 @@ Sorteio de amigo secreto com caixa de bombons, giro individual e resultado priva
 
 ## Roleta em 3D
 
-O navegador desenha a roleta localmente. Mantenha na pasta `public` os arquivos da cena e da trilha. Em aparelhos com movimento reduzido, marque “Com animação” para ver a sequência completa.
+O navegador desenha a roleta localmente. Mantenha na pasta `public` os arquivos da cena e da trilha. Todo giro confirmado exibe a animação completa, mesmo com a redução de movimento ativada no aparelho. O participante pode silenciar a trilha.
 
 ## Uso
 

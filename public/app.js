@@ -3,7 +3,6 @@
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const reduce=matchMedia('(prefers-reduced-motion: reduce)');
-let fullMotion=!reduce.matches;
 const paths={
  calendar:'M5 5h14q2 0 2 2v13H3V7q0-2 2-2M3 10h18M8 3v4m8-4v4M7 14h2m3 0h1m3 0h1M7 17h2m3 0h1',
  gift:'M2 8h20v5H2zM4 13v8h16v-8M12 8v13M12 8C4 8 4 3 7 3q3 0 5 5 2-5 5-5C20 3 20 8 12 8Z',
@@ -292,7 +291,7 @@ function wheel(){
  <div class="filmHeadline"><div class="mark">Amigolate</div>
  <h2 id="title">Sua vez, <em>${title}</em></h2></div>
  <div class="filmButtons">${btn('begin','Girar a roleta','gold','spin')}
- <div class="choice"><span>Giro único</span><label><input id="motion" type="checkbox" ${fullMotion?'checked':''}>Com animação</label></div></div>
+ <div class="sub">${ico('lock')}Um giro por rodada</div></div>
  </div><div id="ending" hidden></div>`,'cinema');
  const canvas=$('wheel'),names=list().filter(p=>p.key!==S.me.key).map(p=>p.name);
  const scene=cenaAmigolate(canvas,names);
@@ -304,7 +303,8 @@ function wheel(){
      f.time=Math.max(0,(now-f.base)/1000);
      if(f.time>=9.60){f.time=9.60;f.mode='outro';f.finish?.()}
    }
-   const once=f.mode!=='movie'&&(!fullMotion||reduce.matches);
+   // A preferência do aparelho só restringe o movimento fora do giro.
+   const once=f.mode!=='movie'&&reduce.matches;
    if(force||!f.last||now-f.last>=(f.mode==='movie'?0:once?Infinity:39)){
      const cw=canvas.clientWidth,ch=canvas.clientHeight;
      const ratio=Math.min(devicePixelRatio||1,Math.sqrt(1480000/Math.max(1,cw*ch)),2)*f.scale;
@@ -325,7 +325,6 @@ function wheel(){
  f.resize=new ResizeObserver(f.refresh);f.resize.observe(canvas);
  canvas.onpointermove=e=>{if(e.pointerType!=='mouse'||reduce.matches)return;f.x=e.clientX/innerWidth-.5;f.y=e.clientY/innerHeight-.5};
  canvas.onpointerleave=()=>{f.x=f.y=0};
- $('motion').onchange=()=>{fullMotion=$('motion').checked;f.refresh()};
  soundIcons();scene.ready.then(f.refresh);
 }
 async function spin(){
@@ -333,11 +332,9 @@ async function spin(){
  if(screen!=='spin'||!me||S.busy||mine()?.opened||!f)return;
  S.busy=true;unlock();
  const b=dialog.querySelector('[data-go=begin]');
- b.disabled=true;$('motion').disabled=true;b.textContent='Confirmando…';dialog.querySelector('.x').hidden=true;
- if(fullMotion){
-   f.music.muted=true;
-   f.music.play().catch(()=>{});
- }
+ b.disabled=true;b.textContent='Confirmando…';dialog.querySelector('.x').hidden=true;
+ f.music.muted=true;
+ f.music.play().catch(()=>{});
  try{
    const receipt=await api('opened',{key:me.key,token:S.token,drawId:id});
    if(receipt.drawId!==round()||!receipt.ok||!receipt.sealed||S.me!==me||screen!=='spin'||film!==f)throw Error('stale_draw');
@@ -349,15 +346,11 @@ async function spin(){
    dialog.classList.add('playing');
    dialog.querySelector('.filmIntro').inert=true;
    b.textContent='Girando…';
-   if(fullMotion){
-     f.music.currentTime=0;f.music.muted=!S.sound;
-     f.music.play().catch(()=>{});
-     await new Promise(done=>{
-       f.finish=done;f.mode='movie';f.base=performance.now();f.refresh();
-     });
-   }else{
-     f.mode='outro';f.refresh();tone(587,.75,.04);
-   }
+   f.music.currentTime=0;f.music.muted=!S.sound;
+   f.music.play().catch(()=>{});
+   await new Promise(done=>{
+     f.finish=done;f.mode='movie';f.base=performance.now();f.refresh();
+   });
    if(round()!==id||screen!=='spin'||S.me!==me||film!==f)return;
    await poll();
    if(round()!==id||screen!=='spin'||S.me!==me||film!==f)return;
